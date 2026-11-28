@@ -54,7 +54,7 @@ LANGUAGES = (
 
 AudioInput = Union[str, "os.PathLike[str]", bytes, bytearray, BinaryIO]
 
-#: Relative pitch of a syllable.
+#: Measured pitch level of a syllable vs. the speaker's average; no verdict (see Prosody).
 Pitch = Literal["high", "flat", "low", "unknown"]
 
 T = TypeVar("T")

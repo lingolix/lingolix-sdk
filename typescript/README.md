@@ -57,7 +57,9 @@ Node 18+, Bun, Deno, Cloudflare Workers and in the browser (bring your own key h
 | `words[]` | `text`, `accuracy`, `completeness`, `start_ms`, `end_ms`, `char_start`, `char_end`, `hesitation_ms` (pause before or inside the word, else `None`/`null`), `is_error` (mark the word wrong; same as `accuracy < 0.7`), `reading` (Japanese romaji) |
 | `words[].syllables[]` | `text`, `expected_ipa`, `detected_ipa`, `accuracy`, `completeness`, `pitch`, `duration_ms`, `start_ms`, `end_ms`, `is_missing`, `is_extra`, `reading` (Chinese pinyin, Japanese romaji), `prosody` |
 
-`pitch` is one of `"high"`, `"flat"`, `"low"`, `"unknown"`.
+`pitch` is the measured pitch level, one of `"high"`, `"flat"`, `"low"`, `"unknown"`: the
+syllable's average pitch against the speaker's average in this utterance. It is a
+measurement, not a verdict; for Chinese tones and Japanese pitch accent use `prosody`.
 
 `prosody` is the tone (Chinese) or pitch accent (Japanese), else `None`/`null`: `kind`
 (`"tone"` or `"pitch"`), `expected` and `heard` (zh: `"1"`–`"5"`, `"2|3"` under third-tone

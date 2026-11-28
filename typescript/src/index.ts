@@ -25,6 +25,7 @@ export const LANGUAGES = [
 ] as const;
 
 export type Language = (typeof LANGUAGES)[number];
+/** Measured pitch level of a syllable vs. the speaker's average; no verdict (see Prosody). */
 export type Pitch = "high" | "flat" | "low" | "unknown";
 
 // --------------------------------------------------------------------------- results
