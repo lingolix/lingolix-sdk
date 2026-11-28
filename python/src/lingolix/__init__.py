@@ -349,8 +349,8 @@ class Lingolix(_BaseClient):
         self,
         audio: AudioInput,
         *,
+        language: str,
         sentence: str | None = None,
-        language: str = "ja",
     ) -> PronunciationResult:
         """Score ``audio``.
 
@@ -383,8 +383,8 @@ class AsyncLingolix(_BaseClient):
         self,
         audio: AudioInput,
         *,
+        language: str,
         sentence: str | None = None,
-        language: str = "ja",
     ) -> PronunciationResult:
         """Score ``audio``. See :meth:`Lingolix.check`."""
         files, data = self._multipart(audio, sentence, language)

@@ -96,9 +96,9 @@ test("sends the request the backend expects", async () => {
 
 test("omits sentence when not given", async () => {
   const calls = stubFetch(200, OK_BODY);
-  await new Lingolix(KEY).check({ audio });
+  await new Lingolix(KEY).check({ audio, language: "de" });
   assert.equal(calls[0].init.body.get("sentence"), null);
-  assert.equal(calls[0].init.body.get("language_code"), "ja");
+  assert.equal(calls[0].init.body.get("language_code"), "de");
 });
 
 test("parses the nested result", async () => {
@@ -124,7 +124,7 @@ test("fluency fields pass through; overall falls back to accuracy", async () => 
 test("402 throws QuotaExceededError with the upgrade URL", async () => {
   stubFetch(402, QUOTA_BODY);
   await assert.rejects(
-    () => new Lingolix(KEY).check({ audio }),
+    () => new Lingolix(KEY).check({ audio, language: "de" }),
     (err) => {
       assert.ok(err instanceof QuotaExceededError);
       assert.equal(err.status, 402);
@@ -144,7 +144,7 @@ for (const [status, ErrorClass] of [
   test(`${status} throws ${ErrorClass.name}`, async () => {
     stubFetch(status, { detail: "nope" });
     await assert.rejects(
-      () => new Lingolix(KEY).check({ audio }),
+      () => new Lingolix(KEY).check({ audio, language: "de" }),
       (err) => err instanceof ErrorClass && err.message === "nope",
     );
   });
@@ -153,16 +153,21 @@ for (const [status, ErrorClass] of [
 test("429 throws RateLimitError with retryAfter", async () => {
   stubFetch(429, { error: { code: "HTTP_429", message: "Rate limit exceeded." } }, { "Retry-After": "1" });
   await assert.rejects(
-    () => new Lingolix(KEY).check({ audio }),
+    () => new Lingolix(KEY).check({ audio, language: "de" }),
     (err) => err instanceof RateLimitError && err.retryAfter === 1 && err.message === "Rate limit exceeded.",
   );
+});
+
+test("a missing language fails before any request", async () => {
+  globalThis.fetch = async () => assert.fail("request should not have been sent");
+  await assert.rejects(() => new Lingolix(KEY).check({ audio }), /language/);
 });
 
 test("oversized audio is rejected before any request", async () => {
   globalThis.fetch = async () => assert.fail("request should not have been sent");
   const big = new Blob([new Uint8Array(10 * 1024 * 1024 + 1)]);
   await assert.rejects(
-    () => new Lingolix(KEY).check({ audio: big }),
+    () => new Lingolix(KEY).check({ audio: big, language: "de" }),
     (err) => err instanceof InvalidAudioError && /10 MiB limit/.test(err.message),
   );
 });
@@ -180,8 +185,8 @@ test("missing API key fails loudly", () => {
 test("accepts Uint8Array and ArrayBuffer audio", async () => {
   const calls = stubFetch(200, OK_BODY);
   const client = new Lingolix(KEY);
-  await client.check({ audio: new Uint8Array([1, 2, 3]) });
-  await client.check({ audio: new ArrayBuffer(8) });
+  await client.check({ audio: new Uint8Array([1, 2, 3]), language: "de" });
+  await client.check({ audio: new ArrayBuffer(8), language: "de" });
   assert.equal(calls.length, 2);
   assert.ok(calls.every((c) => c.init.body.get("speechdata") instanceof Blob));
 });

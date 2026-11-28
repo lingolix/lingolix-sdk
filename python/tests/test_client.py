@@ -106,7 +106,7 @@ def test_sentence_omitted_when_none():
         return httpx.Response(200, json=OK_BODY)
 
     with make_client(handler) as client:
-        client.check(b"RIFFfake")
+        client.check(b"RIFFfake", language="de")
 
     assert 'name="sentence"' not in seen["body"]
     assert 'name="language_code"' in seen["body"]
@@ -144,7 +144,7 @@ def test_quota_error_exposes_upgrade_url():
     handler = lambda r: httpx.Response(402, json=QUOTA_BODY)  # noqa: E731
     with make_client(handler) as client:
         with pytest.raises(QuotaExceededError) as excinfo:
-            client.check(b"RIFFfake")
+            client.check(b"RIFFfake", language="de")
 
     err = excinfo.value
     assert err.status == 402
@@ -166,7 +166,7 @@ def test_string_detail_errors(status, expected):
     handler = lambda r: httpx.Response(status, json={"detail": "nope"})  # noqa: E731
     with make_client(handler) as client:
         with pytest.raises(expected, match="nope"):
-            client.check(b"RIFFfake")
+            client.check(b"RIFFfake", language="de")
 
 
 def test_oversized_audio_rejected_before_request():
@@ -175,7 +175,7 @@ def test_oversized_audio_rejected_before_request():
 
     with make_client(handler) as client:
         with pytest.raises(InvalidAudioError, match="10 MiB limit"):
-            client.check(b"x" * (10 * 1024 * 1024 + 1))
+            client.check(b"x" * (10 * 1024 * 1024 + 1), language="de")
 
 
 def test_missing_api_key(monkeypatch):
@@ -217,7 +217,7 @@ def test_async_quota_error():
             lambda r: httpx.Response(402, json=QUOTA_BODY), cls=AsyncLingolix
         )
         async with client:
-            await client.check(b"RIFFfake")
+            await client.check(b"RIFFfake", language="de")
 
     with pytest.raises(QuotaExceededError):
         asyncio.run(run())
@@ -244,7 +244,7 @@ def test_rate_limit_error_carries_retry_after():
     handler = lambda r: httpx.Response(429, json=body, headers={"Retry-After": "1"})  # noqa: E731
     with make_client(handler) as client:
         with pytest.raises(RateLimitError) as excinfo:
-            client.check(b"RIFFfake")
+            client.check(b"RIFFfake", language="de")
     assert excinfo.value.retry_after == 1.0
     assert excinfo.value.message.startswith("Rate limit exceeded")
 
@@ -253,5 +253,11 @@ def test_unassessable_clip():
     with make_client(lambda r: httpx.Response(
         200, json={**OK_BODY, "assessable": False, "reason": "no_speech"}
     )) as client:
-        r = client.check(b"RIFFfake")
+        r = client.check(b"RIFFfake", language="de")
     assert r.assessable is False and r.reason == "no_speech"
+
+
+def test_language_is_required():
+    with make_client(lambda r: httpx.Response(200, json=OK_BODY)) as client:
+        with pytest.raises(TypeError):
+            client.check(b"RIFFfake")  # type: ignore[call-arg]

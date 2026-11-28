@@ -41,6 +41,8 @@ typed errors. That is deliberately the whole surface.
   `RateLimitError`, with the seconds to wait in `retry_after` (TS: `retryAfter`).
 - Syllables have no `pitch` any more (and the `Pitch` type is gone): use `prosody` for
   Chinese tones and Japanese pitch accent.
+- `language` is required (0.4 defaulted to `"ja"`, so a forgotten language was scored as
+  Japanese).
 - Results have `assessable` and `reason`: when `assessable` is false, ask for a new
   recording instead of showing errors.
 - Error messages and `QuotaExceededError`'s `plan`, `upgrade_url` etc. are filled in again

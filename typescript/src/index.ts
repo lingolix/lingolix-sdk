@@ -192,8 +192,8 @@ export interface CheckOptions {
   audio: Blob | Uint8Array | ArrayBuffer;
   /** Score against this text. Omit to transcribe first, then score against that. */
   sentence?: string;
-  /** Defaults to `"ja"`. */
-  language?: Language | (string & {});
+  /** Required: the language spoken, one of LANGUAGES. */
+  language: Language | (string & {});
   /** Multipart filename. Cosmetic — the server sniffs the actual format. */
   filename?: string;
 }
@@ -224,7 +224,9 @@ export class Lingolix {
 
   /** Score a recording. */
   async check(options: CheckOptions): Promise<PronunciationResult> {
-    const { audio, sentence, language = "ja", filename = "audio.wav" } = options;
+    const { audio, sentence, language, filename = "audio.wav" } = options;
+    // Plain-JS callers bypass the type; the API would answer 422 anyway.
+    if (!language) throw new LingolixError("`language` is required, e.g. \"de\"");
     const blob = audio instanceof Blob ? audio : new Blob([audio as BlobPart]);
 
     if (blob.size > MAX_UPLOAD_BYTES) {

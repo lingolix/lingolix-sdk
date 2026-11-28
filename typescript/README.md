@@ -93,7 +93,7 @@ try {
 
 ## Languages
 
-`bg cs da de el en es fi fr hu it ja ko nb nl pl pt ru sv tr uk zh` — the default is `ja`.
+`bg cs da de el en es fi fr hu it ja ko nb nl pl pt ru sv tr uk zh` — `language` is required.
 
 ## Audio
 
