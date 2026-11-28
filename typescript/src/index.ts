@@ -10,7 +10,7 @@
  * ```
  */
 
-export const VERSION = "0.3.1";
+export const VERSION = "0.4.0";
 
 const DEFAULT_BASE_URL = "https://api.lingolix.com";
 const CHECK_PATH = "/api/pronunciation/v3/check";
@@ -21,13 +21,29 @@ export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 /** Languages accepted by the v3 endpoint. */
 export const LANGUAGES = [
   "bg", "cs", "da", "de", "el", "en", "es", "fi", "fr", "hu", "it",
-  "ja", "ko", "nb", "nl", "pl", "pt", "ru", "sv", "tr", "uk",
+  "ja", "ko", "nb", "nl", "pl", "pt", "ru", "sv", "tr", "uk", "zh",
 ] as const;
 
 export type Language = (typeof LANGUAGES)[number];
 export type Pitch = "high" | "flat" | "low" | "unknown";
 
 // --------------------------------------------------------------------------- results
+
+/** A syllable's tone (Chinese) or pitch accent (Japanese mora), as the model heard it. */
+export interface Prosody {
+  kind: "tone" | "pitch";
+  /**
+   * zh: the tone, "1" to "5" (5 = neutral), or "2|3" where third-tone sandhi
+   * allows both. ja: "H" or "L", the Tokyo accent in context.
+   */
+  expected: string;
+  /** What the model heard, same values. */
+  heard: string;
+  /** Probability of the expected tone or pitch. */
+  score: number;
+  /** True when the tone or pitch was wrong. In Chinese this also marks the word wrong. */
+  is_error: boolean;
+}
 
 /** One syllable of a word, with expected vs. detected pronunciation. */
 export interface Syllable {
@@ -42,6 +58,10 @@ export interface Syllable {
   end_ms: number;
   is_missing: boolean;
   is_extra: boolean;
+  /** zh: pinyin with tone marks ("hǎo"); ja: romaji per mora ("ka"); else null. */
+  reading?: string | null;
+  /** zh tone or ja pitch accent; null in other languages. */
+  prosody?: Prosody | null;
 }
 
 /** One word, broken into syllables. */
@@ -61,6 +81,8 @@ export interface Word {
    * accuracy below 0.7, accepted words 0.7 or above. Absent before model 2026-11.
    */
   is_error?: boolean;
+  /** ja: Hepburn romaji with macrons ("tōkyō"); else null. */
+  reading?: string | null;
 }
 
 /**

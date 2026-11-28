@@ -2,7 +2,7 @@
 
 Python client for the [Lingolix](https://lingolix.com) pronunciation scoring API. Send a
 recording, get back per-syllable accuracy with expected vs. detected IPA, pitch and
-timing — in 21 languages.
+timing — in 22 languages.
 
 Get an API key at [lingolix.com/api-portal](https://lingolix.com/api-portal), then set
 `LINGOLIX_API_KEY` in your environment. Keep it server-side — never ship it to a browser.
@@ -51,10 +51,15 @@ transcribed first, then scored against its own transcription — useful for free
 | `speaking_rate` | Syllables (Japanese: morae) per second |
 | `target_speaking_rate` | Pace from which `fluency` gets full credit (60% of a typical native pace) |
 | `model_version` | Which model and scoring produced the numbers, e.g. `"2026-11"`; changes when an update shifts scores |
-| `words[]` | `text`, `accuracy`, `completeness`, `start_ms`, `end_ms`, `char_start`, `char_end`, `hesitation_ms` (pause before or inside the word, else `None`/`null`), `is_error` (mark the word wrong; same as `accuracy < 0.7`) |
-| `words[].syllables[]` | `text`, `expected_ipa`, `detected_ipa`, `accuracy`, `completeness`, `pitch`, `duration_ms`, `start_ms`, `end_ms`, `is_missing`, `is_extra` |
+| `words[]` | `text`, `accuracy`, `completeness`, `start_ms`, `end_ms`, `char_start`, `char_end`, `hesitation_ms` (pause before or inside the word, else `None`/`null`), `is_error` (mark the word wrong; same as `accuracy < 0.7`), `reading` (Japanese romaji) |
+| `words[].syllables[]` | `text`, `expected_ipa`, `detected_ipa`, `accuracy`, `completeness`, `pitch`, `duration_ms`, `start_ms`, `end_ms`, `is_missing`, `is_extra`, `reading` (Chinese pinyin, Japanese romaji), `prosody` |
 
 `pitch` is one of `"high"`, `"flat"`, `"low"`, `"unknown"`.
+
+`prosody` is the tone (Chinese) or pitch accent (Japanese), else `None`/`null`: `kind`
+(`"tone"` or `"pitch"`), `expected` and `heard` (zh: `"1"`–`"5"`, `"2|3"` under third-tone
+sandhi; ja: `"H"` / `"L"`), `score` and `is_error`. In Chinese, each character is one word,
+and a wrong tone marks it wrong.
 
 ## Errors
 
@@ -82,7 +87,7 @@ except QuotaExceededError as e:
 
 ## Languages
 
-`bg cs da de el en es fi fr hu it ja ko nb nl pl pt ru sv tr uk` — the default is `ja`.
+`bg cs da de el en es fi fr hu it ja ko nb nl pl pt ru sv tr uk zh` — the default is `ja`.
 
 ## Audio
 

@@ -19,7 +19,7 @@ from typing import Any, BinaryIO, Literal, TypeVar, Union
 
 import httpx
 
-__version__ = "0.3.1"
+__version__ = "0.4.0"
 
 __all__ = [
     "Lingolix",
@@ -27,6 +27,7 @@ __all__ = [
     "PronunciationResult",
     "Word",
     "Syllable",
+    "Prosody",
     "LingolixError",
     "AuthenticationError",
     "SubscriptionError",
@@ -48,7 +49,7 @@ MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 #: Languages accepted by the v3 endpoint.
 LANGUAGES = (
     "bg", "cs", "da", "de", "el", "en", "es", "fi", "fr", "hu", "it",
-    "ja", "ko", "nb", "nl", "pl", "pt", "ru", "sv", "tr", "uk",
+    "ja", "ko", "nb", "nl", "pl", "pt", "ru", "sv", "tr", "uk", "zh",
 )
 
 AudioInput = Union[str, "os.PathLike[str]", bytes, bytearray, BinaryIO]
@@ -121,6 +122,23 @@ _ERRORS: dict[int, type[LingolixError]] = {
 
 
 @dataclass(frozen=True)
+class Prosody:
+    """A syllable's tone (Chinese) or pitch accent (Japanese mora), as the model heard it."""
+
+    #: "tone" (zh) or "pitch" (ja).
+    kind: str
+    #: zh: the tone, "1" to "5" (5 = neutral), or "2|3" where third-tone sandhi allows both.
+    #: ja: "H" or "L", the Tokyo accent in context.
+    expected: str
+    #: What the model heard, same values.
+    heard: str
+    #: Probability of the expected tone or pitch.
+    score: float
+    #: True when the tone or pitch was wrong. In Chinese this also marks the word wrong.
+    is_error: bool
+
+
+@dataclass(frozen=True)
 class Syllable:
     """One syllable of a word, with expected vs. detected pronunciation."""
 
@@ -135,6 +153,10 @@ class Syllable:
     end_ms: float
     is_missing: bool
     is_extra: bool
+    #: zh: pinyin with tone marks ("hǎo"); ja: romaji per mora ("ka"); else None.
+    reading: str | None = None
+    #: zh tone or ja pitch accent; None in other languages.
+    prosody: Prosody | None = None
 
 
 @dataclass(frozen=True)
@@ -154,6 +176,8 @@ class Word:
     #: True when the word was mispronounced or skipped: mark it wrong. Errors have accuracy
     #: below 0.7, accepted words 0.7 or above. None from an API before model 2026-11.
     is_error: bool | None = None
+    #: ja: Hepburn romaji with macrons ("tōkyō"); else None.
+    reading: str | None = None
 
 
 @dataclass(frozen=True)
@@ -185,9 +209,14 @@ def _mk(cls: type[T], data: dict[str, Any]) -> T:
     return cls(**{k: v for k, v in data.items() if k in names})
 
 
+def _syllable(data: dict[str, Any]) -> Syllable:
+    prosody = data.get("prosody")
+    return _mk(Syllable, {**data, "prosody": prosody and _mk(Prosody, prosody)})
+
+
 def _to_result(data: dict[str, Any]) -> PronunciationResult:
     words = [
-        _mk(Word, {**w, "syllables": [_mk(Syllable, s) for s in w.get("syllables", [])]})
+        _mk(Word, {**w, "syllables": [_syllable(s) for s in w.get("syllables", [])]})
         for w in data.get("words", [])
     ]
     # An API from before fluency scoring sends no overall: the sounds are all it judged.

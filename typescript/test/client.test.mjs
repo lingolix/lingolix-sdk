@@ -176,3 +176,16 @@ test("accepts Uint8Array and ArrayBuffer audio", async () => {
   assert.equal(calls.length, 2);
   assert.ok(calls.every((c) => c.init.body.get("speechdata") instanceof Blob));
 });
+
+test("reading and prosody pass through", async () => {
+  const syllable = {
+    ...OK_BODY.words[0].syllables[0],
+    text: "好",
+    reading: "hǎo",
+    prosody: { kind: "tone", expected: "3", heard: "2", score: 0.1, is_error: true },
+  };
+  stubFetch(200, { ...OK_BODY, words: [{ ...OK_BODY.words[0], text: "好", syllables: [syllable] }] });
+  const r = await new Lingolix(KEY).check({ audio, sentence: "好", language: "zh" });
+  assert.equal(r.words[0].syllables[0].reading, "hǎo");
+  assert.equal(r.words[0].syllables[0].prosody.heard, "2");
+});

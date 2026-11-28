@@ -218,3 +218,19 @@ def test_async_quota_error():
 
     with pytest.raises(QuotaExceededError):
         asyncio.run(run())
+
+
+def test_reading_and_prosody():
+    zh = {**OK_BODY, "text": "好"}
+    zh["words"] = [{**OK_BODY["words"][0], "text": "好", "syllables": [{
+        **OK_BODY["words"][0]["syllables"][0], "text": "好", "reading": "hǎo",
+        "prosody": {"kind": "tone", "expected": "3", "heard": "2", "score": 0.1, "is_error": True},
+    }]}]  # fmt: skip
+    with make_client(lambda r: httpx.Response(200, json=zh)) as client:
+        syllable = client.check(b"RIFFfake", sentence="好", language="zh").words[0].syllables[0]
+    assert syllable.reading == "hǎo"
+    p = syllable.prosody
+    assert (p.kind, p.heard, p.is_error) == ("tone", "2", True)
+    with make_client(lambda r: httpx.Response(200, json=OK_BODY)) as client:
+        old = client.check(b"RIFFfake", sentence="Guten Morgen", language="de")
+    assert (old.words[0].reading, old.words[0].syllables[0].prosody) == (None, None)
