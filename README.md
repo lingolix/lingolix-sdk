@@ -1,7 +1,7 @@
 # Lingolix SDK
 
 Official clients for the [Lingolix](https://lingolix.com) pronunciation scoring API. Send a
-recording, get back per-syllable accuracy with expected vs. detected IPA, pitch and
+recording, get back per-syllable accuracy with expected vs. detected IPA and
 timing — in 22 languages.
 
 [![PyPI](https://img.shields.io/pypi/v/lingolix)](https://pypi.org/project/lingolix/)
@@ -30,8 +30,21 @@ const r = await new Lingolix().check({ audio, sentence: "Guten Morgen", language
 console.log(r.overall, r.words.flatMap((w) => w.syllables.map((s) => s.text)));
 ```
 
-Both wrap a single endpoint — `POST /api/pronunciation/v3/check` — with typed results and
+Both wrap a single endpoint — `POST /api/pronunciation/v4/check` — with typed results and
 typed errors. That is deliberately the whole surface.
+
+## Upgrading from 0.4
+
+0.5 calls API v4 (0.4 calls v3, which is switched off on 1 March 2027):
+
+- An exhausted quota raises `QuotaExceededError` from HTTP 402; HTTP 429 now raises the new
+  `RateLimitError`, with the seconds to wait in `retry_after` (TS: `retryAfter`).
+- Syllables have no `pitch` any more (and the `Pitch` type is gone): use `prosody` for
+  Chinese tones and Japanese pitch accent.
+- Results have `assessable` and `reason`: when `assessable` is false, ask for a new
+  recording instead of showing errors.
+- Error messages and `QuotaExceededError`'s `plan`, `upgrade_url` etc. are filled in again
+  (0.4 read the wrong field of the error body).
 
 ## Development
 

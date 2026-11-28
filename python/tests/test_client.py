@@ -13,12 +13,13 @@ from lingolix import (
     InvalidAudioError,
     Lingolix,
     QuotaExceededError,
+    RateLimitError,
     ServiceUnavailableError,
 )
 
 KEY = "lx_test_key"
 
-# A real-shaped v3 response, plus an unknown field the backend might add later.
+# A real-shaped response, plus v3's `pitch` and a field the backend might add later.
 OK_BODY = {
     "text": "Guten Morgen",
     "speaking_rate": 3.5,
@@ -54,15 +55,16 @@ OK_BODY = {
     ],
 }
 
+# As the API sends it: {"error": {"code", "message", "path", "method"}}
 QUOTA_BODY = {
-    "detail": {
+    "error": {"code": "HTTP_402", "message": {
         "error": "quota_exceeded",
         "message": "Monthly quota exhausted.",
         "quota_percentage": 100.0,
         "remaining_minutes": 0.0,
         "plan": "free",
         "upgrade_url": "https://lingolix.com/api-portal/pricing",
-    }
+    }}
 }
 
 
@@ -89,7 +91,7 @@ def test_request_shape():
     with make_client(handler) as client:
         client.check(b"RIFFfake", sentence="Guten Morgen", language="de")
 
-    assert seen["url"] == "https://api.lingolix.com/api/pronunciation/v3/check"
+    assert seen["url"] == "https://api.lingolix.com/api/pronunciation/v4/check"
     assert seen["auth"] == f"Bearer {KEY}"
     assert 'name="speechdata"' in seen["body"]
     assert 'name="sentence"' in seen["body"] and "Guten Morgen" in seen["body"]
@@ -119,7 +121,7 @@ def test_parses_nested_result_and_ignores_unknown_fields():
     assert result.words[0].text == "Guten"
     syllable = result.words[0].syllables[0]
     assert syllable.expected_ipa == "ɡuː"
-    assert syllable.pitch == "high"
+    assert not hasattr(syllable, "pitch")  # v4 has none; a v3 one is dropped
     assert syllable.is_missing is False
 
 
@@ -139,13 +141,14 @@ def test_fluency_fields_and_overall_from_an_older_api():
 
 
 def test_quota_error_exposes_upgrade_url():
-    handler = lambda r: httpx.Response(429, json=QUOTA_BODY)  # noqa: E731
+    handler = lambda r: httpx.Response(402, json=QUOTA_BODY)  # noqa: E731
     with make_client(handler) as client:
         with pytest.raises(QuotaExceededError) as excinfo:
             client.check(b"RIFFfake")
 
     err = excinfo.value
-    assert err.status == 429
+    assert err.status == 402
+    assert err.message == "Monthly quota exhausted."
     assert err.plan == "free"
     assert err.upgrade_url == "https://lingolix.com/api-portal/pricing"
     assert "quota" in str(err).lower()
@@ -211,7 +214,7 @@ def test_async_client():
 def test_async_quota_error():
     async def run():
         client = make_client(
-            lambda r: httpx.Response(429, json=QUOTA_BODY), cls=AsyncLingolix
+            lambda r: httpx.Response(402, json=QUOTA_BODY), cls=AsyncLingolix
         )
         async with client:
             await client.check(b"RIFFfake")
@@ -234,3 +237,21 @@ def test_reading_and_prosody():
     with make_client(lambda r: httpx.Response(200, json=OK_BODY)) as client:
         old = client.check(b"RIFFfake", sentence="Guten Morgen", language="de")
     assert (old.words[0].reading, old.words[0].syllables[0].prosody) == (None, None)
+
+
+def test_rate_limit_error_carries_retry_after():
+    body = {"error": {"code": "HTTP_429", "message": "Rate limit exceeded (20 per 1 second)."}}
+    handler = lambda r: httpx.Response(429, json=body, headers={"Retry-After": "1"})  # noqa: E731
+    with make_client(handler) as client:
+        with pytest.raises(RateLimitError) as excinfo:
+            client.check(b"RIFFfake")
+    assert excinfo.value.retry_after == 1.0
+    assert excinfo.value.message.startswith("Rate limit exceeded")
+
+
+def test_unassessable_clip():
+    with make_client(lambda r: httpx.Response(
+        200, json={**OK_BODY, "assessable": False, "reason": "no_speech"}
+    )) as client:
+        r = client.check(b"RIFFfake")
+    assert r.assessable is False and r.reason == "no_speech"

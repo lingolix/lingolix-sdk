@@ -15,11 +15,11 @@ import dataclasses
 import mimetypes
 import os
 from dataclasses import dataclass, field
-from typing import Any, BinaryIO, Literal, TypeVar, Union
+from typing import Any, BinaryIO, TypeVar, Union
 
 import httpx
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 
 __all__ = [
     "Lingolix",
@@ -33,20 +33,20 @@ __all__ = [
     "SubscriptionError",
     "InvalidAudioError",
     "QuotaExceededError",
+    "RateLimitError",
     "ServiceUnavailableError",
     "LANGUAGES",
-    "Pitch",
     "MAX_UPLOAD_BYTES",
     "__version__",
 ]
 
 DEFAULT_BASE_URL = "https://api.lingolix.com"
-CHECK_PATH = "/api/pronunciation/v3/check"
+CHECK_PATH = "/api/pronunciation/v4/check"
 
 #: Mirrors the server limit in the backend's pronunciation API.
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
-#: Languages accepted by the v3 endpoint.
+#: Languages accepted by the v4 endpoint.
 LANGUAGES = (
     "bg", "cs", "da", "de", "el", "en", "es", "fi", "fr", "hu", "it",
     "ja", "ko", "nb", "nl", "pl", "pt", "ru", "sv", "tr", "uk", "zh",
@@ -54,8 +54,6 @@ LANGUAGES = (
 
 AudioInput = Union[str, "os.PathLike[str]", bytes, bytearray, BinaryIO]
 
-#: Measured pitch level of a syllable vs. the speaker's average; no verdict (see Prosody).
-Pitch = Literal["high", "flat", "low", "unknown"]
 
 T = TypeVar("T")
 
@@ -92,7 +90,8 @@ class InvalidAudioError(LingolixError):
 
 
 class QuotaExceededError(LingolixError):
-    """The monthly quota is exhausted (HTTP 429)."""
+    """The monthly quota is used up, and overage is off or at its spend cap (HTTP 402).
+    Retrying won't help."""
 
     def __init__(self, message: str, *, status: int | None = None, detail: Any = None) -> None:
         super().__init__(message, status=status, detail=detail)
@@ -104,6 +103,21 @@ class QuotaExceededError(LingolixError):
         self.quota_percentage: float | None = d.get("quota_percentage")
 
 
+class RateLimitError(LingolixError):
+    """Too many requests (HTTP 429); retry after ``retry_after`` seconds."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        status: int | None = None,
+        detail: Any = None,
+        retry_after: float | None = None,
+    ) -> None:
+        super().__init__(message, status=status, detail=detail)
+        self.retry_after = retry_after
+
+
 class ServiceUnavailableError(LingolixError):
     """The scoring service is temporarily unreachable (HTTP 503)."""
 
@@ -112,8 +126,9 @@ _ERRORS: dict[int, type[LingolixError]] = {
     400: InvalidAudioError,
     401: AuthenticationError,
     403: SubscriptionError,
+    402: QuotaExceededError,
     413: InvalidAudioError,
-    429: QuotaExceededError,
+    429: RateLimitError,
     503: ServiceUnavailableError,
 }
 
@@ -147,7 +162,6 @@ class Syllable:
     detected_ipa: str
     accuracy: float
     completeness: float
-    pitch: Pitch
     duration_ms: float
     start_ms: float
     end_ms: float
@@ -201,6 +215,11 @@ class PronunciationResult:
     target_speaking_rate: float | None = None
     #: Which model and scoring produced the numbers, e.g. "2026-11"; None from an older API.
     model_version: str | None = None
+    #: False when the recording can't be graded (silence, noise, another text or language):
+    #: ask for a new recording instead of showing errors.
+    assessable: bool = True
+    #: Why not assessable: "no_speech", "noisy" or "mismatch" (more may come); else None.
+    reason: str | None = None
 
 
 def _mk(cls: type[T], data: dict[str, Any]) -> T:
@@ -292,8 +311,11 @@ class _BaseClient:
             return _to_result(response.json())
 
         try:
-            # FastAPI puts a string here normally, and a dict for the 429 quota payload.
-            detail = response.json().get("detail")
+            body = response.json()
+            # {"error": {"message": ...}}; a string, or a dict for the 402 quota payload.
+            # 422 (and older APIs) use FastAPI's {"detail": ...}.
+            error = body.get("error")
+            detail = error.get("message") if isinstance(error, dict) else body.get("detail")
         except ValueError:
             detail = response.text or None
 
@@ -303,6 +325,14 @@ class _BaseClient:
             message = detail or f"HTTP {response.status_code}"
 
         cls = _ERRORS.get(response.status_code, LingolixError)
+        if cls is RateLimitError:
+            retry_after = response.headers.get("retry-after")
+            raise RateLimitError(
+                str(message),
+                status=response.status_code,
+                detail=detail,
+                retry_after=float(retry_after) if retry_after else None,
+            )
         raise cls(str(message), status=response.status_code, detail=detail)
 
 

@@ -10,23 +10,21 @@
  * ```
  */
 
-export const VERSION = "0.4.0";
+export const VERSION = "0.5.0";
 
 const DEFAULT_BASE_URL = "https://api.lingolix.com";
-const CHECK_PATH = "/api/pronunciation/v3/check";
+const CHECK_PATH = "/api/pronunciation/v4/check";
 
 /** Mirrors the server limit in the backend's pronunciation API. */
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 
-/** Languages accepted by the v3 endpoint. */
+/** Languages accepted by the v4 endpoint. */
 export const LANGUAGES = [
   "bg", "cs", "da", "de", "el", "en", "es", "fi", "fr", "hu", "it",
   "ja", "ko", "nb", "nl", "pl", "pt", "ru", "sv", "tr", "uk", "zh",
 ] as const;
 
 export type Language = (typeof LANGUAGES)[number];
-/** Measured pitch level of a syllable vs. the speaker's average; no verdict (see Prosody). */
-export type Pitch = "high" | "flat" | "low" | "unknown";
 
 // --------------------------------------------------------------------------- results
 
@@ -53,7 +51,6 @@ export interface Syllable {
   detected_ipa: string;
   accuracy: number;
   completeness: number;
-  pitch: Pitch;
   duration_ms: number;
   start_ms: number;
   end_ms: number;
@@ -108,6 +105,11 @@ export interface PronunciationResult {
   target_speaking_rate?: number | null;
   /** Which model and scoring produced the numbers, e.g. "2026-11". */
   model_version?: string | null;
+  /** False when the recording can't be graded (silence, noise, another text or language):
+   * ask for a new recording instead of showing errors. Undefined from an older API. */
+  assessable?: boolean;
+  /** Why not assessable: "no_speech", "noisy" or "mismatch" (more may come); else null. */
+  reason?: string | null;
   words: Word[];
 }
 
@@ -138,7 +140,8 @@ export class InvalidAudioError extends LingolixError {}
 /** The scoring service is temporarily unreachable (HTTP 503). */
 export class ServiceUnavailableError extends LingolixError {}
 
-/** The monthly quota is exhausted (HTTP 429). */
+/** The monthly quota is used up, and overage is off or at its spend cap (HTTP 402).
+ * Retrying won't help. */
 export class QuotaExceededError extends LingolixError {
   readonly error?: string;
   readonly plan?: string;
@@ -157,12 +160,19 @@ export class QuotaExceededError extends LingolixError {
   }
 }
 
+/** Too many requests (HTTP 429); retry after `retryAfter` seconds. */
+export class RateLimitError extends LingolixError {
+  /** Seconds from the Retry-After header, set by the client after construction. */
+  retryAfter?: number;
+}
+
 const ERRORS: Record<number, typeof LingolixError> = {
   400: InvalidAudioError,
   401: AuthenticationError,
   403: SubscriptionError,
+  402: QuotaExceededError,
   413: InvalidAudioError,
-  429: QuotaExceededError,
+  429: RateLimitError,
   503: ServiceUnavailableError,
 };
 
@@ -247,10 +257,12 @@ export class Lingolix {
       return { ...r, overall: r.overall ?? r.accuracy } as PronunciationResult;
     }
 
-    // FastAPI puts a string in `detail` normally, and an object for the 429 quota payload.
+    // {"error": {"message": ...}}: a string, or an object for the 402 quota payload.
+    // 422 (and older APIs) use FastAPI's {"detail": ...}.
     let detail: unknown;
     try {
-      detail = ((await response.json()) as { detail?: unknown }).detail;
+      const body = (await response.json()) as { error?: { message?: unknown }; detail?: unknown };
+      detail = body.error && typeof body.error === "object" ? body.error.message : body.detail;
     } catch {
       detail = undefined;
     }
@@ -263,7 +275,10 @@ export class Lingolix {
         : ((detail as string | undefined) ?? `HTTP ${response.status}`);
 
     const ErrorClass = ERRORS[response.status] ?? LingolixError;
-    throw new ErrorClass(message, response.status, detail);
+    const err = new ErrorClass(message, response.status, detail);
+    const retryAfter = response.headers.get("retry-after");
+    if (err instanceof RateLimitError && retryAfter) err.retryAfter = Number(retryAfter);
+    throw err;
   }
 }
 

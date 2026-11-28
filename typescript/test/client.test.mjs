@@ -7,12 +7,13 @@ import {
   InvalidAudioError,
   Lingolix,
   QuotaExceededError,
+  RateLimitError,
   ServiceUnavailableError,
 } from "../dist/index.js";
 
 const KEY = "lx_test_key";
 
-// A real-shaped v3 response, plus an unknown field the backend might add later.
+// A real-shaped response, plus v3's `pitch` and a field the backend might add later.
 const OK_BODY = {
   text: "Guten Morgen",
   speaking_rate: 3.5,
@@ -47,15 +48,16 @@ const OK_BODY = {
   ],
 };
 
+// As the API sends it: {"error": {"code", "message", "path", "method"}}
 const QUOTA_BODY = {
-  detail: {
+  error: { code: "HTTP_402", message: {
     error: "quota_exceeded",
     message: "Monthly quota exhausted.",
     quota_percentage: 100,
     remaining_minutes: 0,
     plan: "free",
     upgrade_url: "https://lingolix.com/api-portal/pricing",
-  },
+  } },
 };
 
 const realFetch = globalThis.fetch;
@@ -64,13 +66,13 @@ after(() => {
 });
 
 /** Stub fetch, recording the request; returns the captured calls. */
-function stubFetch(status, body) {
+function stubFetch(status, body, headers = {}) {
   const calls = [];
   globalThis.fetch = async (url, init) => {
     calls.push({ url, init });
     return new Response(JSON.stringify(body), {
       status,
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...headers },
     });
   };
   return calls;
@@ -84,7 +86,7 @@ test("sends the request the backend expects", async () => {
   await client.check({ audio, sentence: "Guten Morgen", language: "de" });
 
   const { url, init } = calls[0];
-  assert.equal(url, "https://api.lingolix.com/api/pronunciation/v3/check");
+  assert.equal(url, "https://api.lingolix.com/api/pronunciation/v4/check");
   assert.equal(init.method, "POST");
   assert.equal(init.headers.Authorization, `Bearer ${KEY}`);
   assert.equal(init.body.get("sentence"), "Guten Morgen");
@@ -107,7 +109,6 @@ test("parses the nested result", async () => {
   assert.equal(r.text, "Guten Morgen");
   assert.equal(r.words[0].text, "Guten");
   assert.equal(r.words[0].syllables[0].expected_ipa, "ɡuː");
-  assert.equal(r.words[0].syllables[0].pitch, "high");
 });
 
 test("fluency fields pass through; overall falls back to accuracy", async () => {
@@ -120,13 +121,13 @@ test("fluency fields pass through; overall falls back to accuracy", async () => 
   assert.equal(old.overall, 0.87);
 });
 
-test("429 throws QuotaExceededError with the upgrade URL", async () => {
-  stubFetch(429, QUOTA_BODY);
+test("402 throws QuotaExceededError with the upgrade URL", async () => {
+  stubFetch(402, QUOTA_BODY);
   await assert.rejects(
     () => new Lingolix(KEY).check({ audio }),
     (err) => {
       assert.ok(err instanceof QuotaExceededError);
-      assert.equal(err.status, 429);
+      assert.equal(err.status, 402);
       assert.equal(err.plan, "free");
       assert.equal(err.upgradeUrl, "https://lingolix.com/api-portal/pricing");
       assert.match(err.message, /quota/i);
@@ -148,6 +149,14 @@ for (const [status, ErrorClass] of [
     );
   });
 }
+
+test("429 throws RateLimitError with retryAfter", async () => {
+  stubFetch(429, { error: { code: "HTTP_429", message: "Rate limit exceeded." } }, { "Retry-After": "1" });
+  await assert.rejects(
+    () => new Lingolix(KEY).check({ audio }),
+    (err) => err instanceof RateLimitError && err.retryAfter === 1 && err.message === "Rate limit exceeded.",
+  );
+});
 
 test("oversized audio is rejected before any request", async () => {
   globalThis.fetch = async () => assert.fail("request should not have been sent");
