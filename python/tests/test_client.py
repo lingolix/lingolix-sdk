@@ -261,3 +261,11 @@ def test_language_is_required():
     with make_client(lambda r: httpx.Response(200, json=OK_BODY)) as client:
         with pytest.raises(TypeError):
             client.check(b"RIFFfake")  # type: ignore[call-arg]
+
+
+def test_transcript():
+    heard = "She studied at the university."
+    with make_client(lambda r: httpx.Response(200, json={**OK_BODY, "transcript": heard})) as c:
+        assert c.check(b"RIFFfake", sentence="No", language="en").transcript == heard
+    with make_client(lambda r: httpx.Response(200, json=OK_BODY)) as c:  # an older API
+        assert c.check(b"RIFFfake", sentence="No", language="en").transcript is None

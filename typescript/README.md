@@ -54,7 +54,8 @@ Node 18+, Bun, Deno, Cloudflare Workers and in the browser (bring your own key h
 | `speaking_rate` | Syllables (Japanese: morae) per second |
 | `target_speaking_rate` | Pace from which `fluency` gets full credit (60% of a typical native pace) |
 | `model_version` | Which model and scoring produced the numbers, e.g. `"2026-11"`; changes when an update shifts scores |
-| `assessable`, `reason` | `assessable` is false when the recording can't be graded (silence, noise, another text or language): ask for a new recording instead of showing errors. `reason` says why: `"no_speech"`, `"noisy"` or `"mismatch"` |
+| `assessable`, `reason` | `assessable` is false when the recording can't be graded (silence or noise): ask for a new recording instead of showing errors. `reason` says why: `"no_speech"` or `"noisy"`. A different sentence is scored as said |
+| `transcript` | What was heard, whatever the sentence, to spot a recording of the wrong sentence; `""` when nothing was said. Which words, not how well: grade with the scores, never by comparing it with `text` |
 | `words[]` | `text`, `accuracy`, `completeness`, `start_ms`, `end_ms`, `char_start`, `char_end`, `hesitation_ms` (pause before or inside the word, else `None`/`null`), `is_error` (mark the word wrong; same as `accuracy < 0.7`), `reading` (Japanese romaji) |
 | `words[].syllables[]` | `text`, `expected_ipa`, `detected_ipa`, `accuracy`, `completeness`, `duration_ms`, `start_ms`, `end_ms`, `is_missing`, `is_extra`, `reading` (Chinese pinyin, Japanese romaji), `prosody` |
 

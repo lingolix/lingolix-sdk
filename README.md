@@ -45,6 +45,8 @@ typed errors. That is deliberately the whole surface.
   Japanese).
 - Results have `assessable` and `reason`: when `assessable` is false, ask for a new
   recording instead of showing errors.
+- Results have `transcript`, what was heard: a different sentence than the one you sent
+  shows there (it is scored as said, so it scores low).
 - Error messages and `QuotaExceededError`'s `plan`, `upgrade_url` etc. are filled in again
   (0.4 read the wrong field of the error body).
 

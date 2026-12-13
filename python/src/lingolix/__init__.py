@@ -215,11 +215,15 @@ class PronunciationResult:
     target_speaking_rate: float | None = None
     #: Which model and scoring produced the numbers, e.g. "2026-11"; None from an older API.
     model_version: str | None = None
-    #: False when the recording can't be graded (silence, noise, another text or language):
-    #: ask for a new recording instead of showing errors.
+    #: False when the recording can't be graded (silence or noise): ask for a new
+    #: recording instead of showing errors. A different sentence is scored as said.
     assessable: bool = True
-    #: Why not assessable: "no_speech", "noisy" or "mismatch" (more may come); else None.
+    #: Why not assessable: "no_speech" or "noisy" (more may come); else None.
     reason: str | None = None
+    #: What was heard, whatever the sentence: spots a recording of the wrong sentence.
+    #: "" when nothing was said; None from an older API. Which words, not how well:
+    #: grade with the scores, never by comparing it with ``text``.
+    transcript: str | None = None
 
 
 def _mk(cls: type[T], data: dict[str, Any]) -> T:

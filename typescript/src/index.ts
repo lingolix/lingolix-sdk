@@ -105,11 +105,15 @@ export interface PronunciationResult {
   target_speaking_rate?: number | null;
   /** Which model and scoring produced the numbers, e.g. "2026-11". */
   model_version?: string | null;
-  /** False when the recording can't be graded (silence, noise, another text or language):
-   * ask for a new recording instead of showing errors. Undefined from an older API. */
+  /** False when the recording can't be graded (silence or noise): ask for a new recording
+   * instead of showing errors. A different sentence is scored as said. Undefined from an older API. */
   assessable?: boolean;
-  /** Why not assessable: "no_speech", "noisy" or "mismatch" (more may come); else null. */
+  /** Why not assessable: "no_speech" or "noisy" (more may come); else null. */
   reason?: string | null;
+  /** What was heard, whatever the sentence: spots a recording of the wrong sentence. "" when
+   * nothing was said; undefined from an older API. Which words, not how well: grade with the
+   * scores, never by comparing it with `text`. */
+  transcript?: string | null;
   words: Word[];
 }
 
